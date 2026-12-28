@@ -2,7 +2,7 @@
 
 [![Listed in the Zotero Chinese Community Plugin Store](https://zotero-chinese.com/badges/listed.svg)](https://zotero-chinese.com/plugins/)
 
-**Chat with papers, translate PDFs, summarize studies, and write literature reviews in the Zotero 10 sidebar.**
+**Chat with papers, translate PDFs, summarize studies, and write literature reviews in the sidebar of Zotero 10 and 11.**
 
 [简体中文](README.md) · [Download](https://github.com/Daaaaxianer/llm-paper-chat/releases/latest) · [Screenshots](#screenshots) · [Report an issue](https://github.com/Daaaaxianer/llm-paper-chat/issues)
 
@@ -19,7 +19,7 @@
 
 ### AI sidebar
 
-Ask questions, summarize the selected paper, or start a PDF translation from the sidebar.
+In Zotero 11, open the sidebar from any library tab. Switch to the PDF reader to ask about the paper on screen. Scroll up while a reply streams to read earlier messages without losing your place.
 
 ![Zotero library and LLM Paper Chat sidebar with controls for summarizing papers, translating PDFs, and asking questions](docs/screenshots/ai-sidebar.png)
 
@@ -37,8 +37,8 @@ The English original appears on the left and the Chinese translation on the righ
 
 ## Installation and setup
 
-1. Download the `.xpi` from the latest release. In Zotero 10, open **Tools → Plugins → gear menu → Install Plugin From File** and select the file.
-2. Click **LLM Paper Chat** in the library toolbar to open the sidebar. Right-click the icon for **New chat** or **Settings**.
+1. Download the `.xpi` from the latest release. In Zotero, open **Tools → Plugins → gear menu → Install Plugin From File** and select the file.
+2. Click the chat icon in the library toolbar or choose **Tools → LLM Paper Chat** to open the sidebar. Right-click the icon for **New chat** or **Settings**.
 3. In **Model API**, select a provider, enter the model ID and API key, and click **Test connection** before saving. The plugin supports OpenAI, Gemini, DeepSeek, Kimi, GLM, Claude, and custom OpenAI-compatible endpoints. You can also change the interface language and translation languages in Settings.
 
 ### OpenAI-compatible model setup

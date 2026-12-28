@@ -23,8 +23,12 @@
 
   function scopeFor(win, preferCollection, t) {
     const pane = win.ZoteroPane;
-    const collections = pane.collectionsView ? pane.getSelectedCollections() : [];
-    const selected = pane.getSelectedItems(false, { libraryTabOnly: true });
+    const tabs = win.Zotero_Tabs;
+    const library = !tabs || tabs.selectedType === "library";
+    const collections = library && pane.collectionsView ? pane.getSelectedCollections() : [];
+    const reader = tabs?.selectedType === "reader" && Zotero.Reader.getByTabID(tabs.selectedID);
+    const selected = library ? pane.getSelectedItems(false, { libraryTabOnly: true })
+      : reader?.itemID ? [Zotero.Items.get(reader.itemID)] : [];
     const parents = new Map();
     for (const entry of selected) {
       const item = entry.parentItem || entry;
@@ -60,6 +64,7 @@
       this.doc = win.document;
       this.config = PaperDesk.settings();
       this.sessions = new Map();
+      this.toolbars = new Map();
       this.preferCollection = false;
       this.pending = new Map();
       this.panel = this.make("aside", { class: "pd-panel", id: "paperdesk-panel", "aria-label": "LLM Paper Chat" });
@@ -99,8 +104,8 @@
       this.send = this.button("", () => this.sendInput(), "pd-primary");
       this.stop = this.button("", () => this.pending.get(this.scope.key)?.controller.abort());
       this.chat = this.make("div", { class: "pd-chat" }, this.scopeBar, this.actions, this.pdfHint, this.topic, this.historyPanel, this.messages,
-        this.make("footer", { class: "pd-compose" }, this.status, this.input,
-          this.make("div", { class: "pd-compose-row" }, this.stop, this.send)));
+        this.make("footer", { class: "pd-compose" }, this.input,
+          this.make("div", { class: "pd-compose-row" }, this.status, this.stop, this.send)));
       this.panel.append(this.chat);
       this.localize();
     }
@@ -121,8 +126,10 @@
       this.input.setAttribute("aria-label", t("输入问题", "Your question"));
       this.send.textContent = t("发送", "Send");
       this.stop.textContent = t("停止", "Stop");
-      this.toolbar?.setAttribute("tooltiptext", t("LLM Paper Chat · 文献对话", "LLM Paper Chat · Research chat"));
-      this.toolbar?.setAttribute("aria-label", t("打开 LLM Paper Chat", "Open LLM Paper Chat"));
+      for (const button of this.toolbars.values()) {
+        button.setAttribute("tooltiptext", t("LLM Paper Chat · 文献对话", "LLM Paper Chat · Research chat"));
+        button.setAttribute("aria-label", t("打开 LLM Paper Chat", "Open LLM Paper Chat"));
+      }
       this.menu?.firstElementChild.setAttribute("label", this.newButton.textContent);
       this.menu?.lastElementChild.setAttribute("label", this.settingsButton.textContent);
     }
@@ -139,7 +146,7 @@
 
     setOpen(open) {
       this.panel.hidden = !open;
-      this.toolbar.setAttribute("aria-expanded", String(open));
+      for (const button of this.toolbars.values()) button.setAttribute("aria-expanded", String(open));
       if (open && !this.timer) {
         this.refreshScope();
         this.timer = this.win.setInterval(() => this.refreshScope(), 350);
@@ -149,16 +156,25 @@
       }
     }
 
+    removeToolbar(view) {
+      this.toolbars.get(view)?.remove();
+      this.toolbars.delete(view);
+    }
+
     destroy() {
       this.setOpen(false);
       for (const { controller } of this.pending.values()) controller.abort();
       this.settingsController?.abort();
       this.panel.remove();
-      this.toolbar.remove();
+      for (const view of this.toolbars.keys()) this.removeToolbar(view);
+      this.toolsItem.remove();
       this.menu.remove();
     }
 
     refreshScope(force = false) {
+      const tabID = this.win.Zotero_Tabs?.selectedID;
+      if (this.tabID !== tabID) this.preferCollection = false;
+      this.tabID = tabID;
       const current = scopeFor(this.win, this.preferCollection, this.t);
       if (this.preferCollection && this.scope?.key !== current.key && !current.collections) this.preferCollection = false;
       if (!force && this.scope?.key === current.key && this.scope.label === current.label && this.scope.alternate === current.alternate) return;
@@ -192,7 +208,13 @@
       this.render();
     }
 
-    render() {
+    nearBottom() {
+      const { scrollHeight, clientHeight, scrollTop } = this.messages;
+      return scrollHeight - clientHeight - scrollTop < 32;
+    }
+
+    render(keepPosition = false) {
+      const position = keepPosition && !this.nearBottom() ? this.messages.scrollTop : null;
       const t = this.t;
       const session = this.session();
       const active = this.pending.get(this.scope.key);
@@ -223,7 +245,7 @@
       this.status.textContent = session.status || this.modelLabel();
       this.stop.hidden = !active;
       this.send.disabled = Boolean(active);
-      this.messages.scrollTop = this.messages.scrollHeight;
+      this.messages.scrollTop = position ?? this.messages.scrollHeight;
     }
 
     modelLabel() {
@@ -413,10 +435,11 @@
             onText: content => {
               response.content = content;
               if (this.scope.key !== scope.key) return;
+              const follow = this.nearBottom();
               const last = this.messages.lastElementChild;
               if (last?.classList.contains("pd-assistant")) last.querySelector(".pd-answer").textContent = content;
               else this.messages.append(this.message(response));
-              this.messages.scrollTop = this.messages.scrollHeight;
+              if (follow) this.messages.scrollTop = this.messages.scrollHeight;
             },
           });
           response.content = answer.answer;
@@ -434,7 +457,7 @@
         onStatus(controller.signal.aborted ? t("已停止", "Stopped") : t("请求失败", "Request failed"));
       } finally {
         this.pending.delete(scope.key);
-        if (this.scope.key === scope.key) this.render();
+        if (this.scope.key === scope.key) this.render(true);
       }
     }
 
@@ -444,6 +467,7 @@
         return;
       }
       this.chat.hidden = true;
+      this.settingsButton.setAttribute("aria-pressed", "true");
       const config = PaperDesk.settings();
       const t = PaperDesk.language(config);
       const form = this.make("form", { class: "pd-form" });
@@ -662,6 +686,7 @@
     }
 
     closeSettings() {
+      this.settingsButton.setAttribute("aria-pressed", "false");
       this.settingsController?.abort();
       this.settingsPane?.remove();
       this.settingsPane = null;

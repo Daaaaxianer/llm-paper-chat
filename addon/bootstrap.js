@@ -23,6 +23,14 @@ function onMainWindowLoad({ window }) {
   app?.mount(window);
 }
 
+function onLibraryViewLoad({ window, libraryView }) {
+  app?.mountToolbar(window, libraryView);
+}
+
+function onLibraryViewUnload({ window, libraryView }) {
+  app?.windows.get(window)?.removeToolbar(libraryView);
+}
+
 function onMainWindowUnload({ window }) {
   app?.unmount(window);
 }

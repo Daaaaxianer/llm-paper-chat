@@ -10,6 +10,14 @@
 
     start() {
       Zotero.Reader.registerEventListener("renderTextSelectionPopup", this.popup, this.id);
+      this.tabObserver = Zotero.Notifier.registerObserver({
+        notify: (event, type, ids) => {
+          if (event !== "select" && event !== "load") return;
+          for (const [win, panel] of this.windows) {
+            if (!panel.panel.hidden && ids.includes(win.Zotero_Tabs.selectedID)) panel.refreshScope();
+          }
+        },
+      }, ["tab"], "paperdesk");
       for (const win of Zotero.getMainWindows()) this.mount(win);
       const prune = () => PaperDesk.pruneHistory().catch(error => Zotero.logError(error));
       prune();
@@ -19,21 +27,21 @@
     mount(win) {
       if (this.windows.has(win)) return;
       const doc = win.document;
-      const toolbar = doc.getElementById("zotero-toolbar-item-tree");
-      const layout = doc.getElementById("zotero-layout-switcher");
-      if (!toolbar || !layout) return;
+      // Zotero 11 creates library tabs after the window, and may have none.
+      const views = win.ZoteroPane.libraryViews;
+      const layout = doc.getElementById(views ? "zotero-context-pane" : "zotero-layout-switcher");
       const panel = new PaperDesk.Panel(win);
       const style = doc.createProcessingInstruction("xml-stylesheet",
         'href="' + this.root + 'content/panel.css" type="text/css"');
       doc.insertBefore(style, doc.documentElement);
       panel.style = style;
-      const button = doc.createXULElement("toolbarbutton");
-      button.id = "paperdesk-toolbar-button";
-      button.className = "zotero-tb-button";
-      button.setAttribute("aria-controls", panel.panel.id);
-      button.setAttribute("aria-expanded", "false");
-      button.style.listStyleImage = 'url("' + this.root + 'content/icon.svg")';
-      button.addEventListener("command", () => panel.setOpen(panel.panel.hidden));
+      layout.after(panel.panel);
+      const toggle = doc.createXULElement("menuitem");
+      toggle.id = "paperdesk-tools";
+      toggle.setAttribute("label", "LLM Paper Chat");
+      toggle.addEventListener("command", () => panel.setOpen(panel.panel.hidden));
+      doc.getElementById("menu_ToolsPopup").append(toggle);
+      panel.toolsItem = toggle;
       const menu = doc.createXULElement("menupopup");
       menu.id = "paperdesk-toolbar-context";
       const newChat = doc.createXULElement("menuitem");
@@ -49,15 +57,30 @@
       menu.append(newChat, settings);
       menu.addEventListener("popupshowing", () => panel.refreshScope());
       doc.querySelector("popupset").append(menu);
-      button.setAttribute("context", menu.id);
-      const left = doc.getElementById("zotero-tb-note-add")?.parentNode || toolbar;
-      const after = [...left.children].find(node => node.localName === "spacer");
-      left.insertBefore(button, after || null);
-      layout.after(panel.panel);
-      panel.toolbar = button;
       panel.menu = menu;
       panel.localize();
       this.windows.set(win, panel);
+      for (const view of views || [doc]) this.mountToolbar(win, view);
+    }
+
+    mountToolbar(win, view) {
+      const panel = this.windows.get(win);
+      if (!panel || panel.toolbars.has(view)) return;
+      const doc = win.document;
+      const get = id => view === doc ? doc.getElementById(id) : view.getElement(id);
+      const left = get("zotero-tb-note-add")?.parentNode || get("zotero-toolbar-item-tree");
+      if (!left) return;
+      const button = doc.createXULElement("toolbarbutton");
+      button.className = "zotero-tb-button paperdesk-toolbar-button";
+      button.setAttribute("aria-controls", panel.panel.id);
+      button.setAttribute("aria-expanded", String(!panel.panel.hidden));
+      button.style.listStyleImage = 'url("' + this.root + 'content/icon.svg")';
+      button.addEventListener("command", () => panel.setOpen(panel.panel.hidden));
+      button.setAttribute("context", panel.menu.id);
+      const spacer = [...left.children].find(node => node.localName === "spacer");
+      left.insertBefore(button, spacer || null);
+      panel.toolbars.set(view, button);
+      panel.localize();
     }
 
     unmount(win) {
@@ -70,6 +93,7 @@
 
     stop() {
       clearInterval(this.historyTimer);
+      Zotero.Notifier.unregisterObserver(this.tabObserver);
       Zotero.Reader.unregisterEventListener("renderTextSelectionPopup", this.popup);
       for (const task of this.readerPending.values()) task.controller.abort();
       this.readerPending.clear();
@@ -85,14 +109,16 @@
       const node = doc.createElement("div");
       node.style.cssText = "display:grid;gap:6px;padding:4px 8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.5;";
       const actions = doc.createElement("div");
-      actions.style.cssText = "display:flex;gap:6px;align-items:stretch;";
+      actions.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;align-items:stretch;";
       const button = doc.createElement("button");
       button.type = "button";
       button.textContent = t("翻译选中文字", "Translate selection");
-      const buttonStyle = "padding:4px 8px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:4px;color:inherit;background:transparent;cursor:pointer;";
+      const buttonStyle = "padding:5px 9px;border:1px solid color-mix(in srgb,currentColor 22%,transparent);border-radius:7px;color:inherit;background:transparent;cursor:pointer;";
       button.style.cssText = buttonStyle;
+      button.style.background = "color-mix(in srgb,#138083 14%,transparent)";
       const result = doc.createElement("div");
       result.setAttribute("role", "status");
+      result.hidden = true;
       const copyLabel = t("复制翻译结果", "Copy translation");
       const translation = doc.createElement("textarea");
       translation.className = "text";
@@ -115,6 +141,7 @@
       if (old && old.text !== selected) old.controller.abort();
       const translate = async () => {
         if (!node.isConnected) return;
+        result.hidden = false;
         if (selected.length > config.contextChars) {
           result.textContent = t("请缩小划词范围。", "Select a shorter passage.");
           return;
@@ -127,10 +154,14 @@
           this.readerPending.set(reader, task);
         }
         button.disabled = true;
+        copy.disabled = true;
+        copy.style.opacity = "0.5";
+        translation.hidden = true;
         result.textContent = t("正在翻译…", "Translating…");
         try {
           translation.value = await task.promise;
           result.textContent = "";
+          result.hidden = true;
           translation.hidden = false;
           translation.style.height = "auto";
           translation.style.height = translation.scrollHeight + "px";
@@ -155,7 +186,7 @@
     makeReaderPopupMovable(node) {
       const popup = node.closest(".selection-popup");
       if (!popup) return;
-      popup.style.width = "min(320px, calc(100% - 24px))";
+      popup.style.width = "min(360px, calc(100% - 24px))";
       popup.style.maxWidth = "none";
       popup.style.boxSizing = "border-box";
       const handle = node.ownerDocument.createElement("span");

@@ -2,7 +2,7 @@
 
 [![Zotero 中文社区 · 已收录](https://zotero-chinese.com/badges/listed.svg)](https://zotero-chinese.com/plugins/)
 
-**在 Zotero 10 右侧边栏用大语言模型与论文对话、翻译 PDF、总结文献和撰写综述。**
+**在 Zotero 10 和 11 的右侧边栏与论文对话、翻译 PDF、总结文献和撰写综述。**
 
 [English](README.en.md) · [下载安装包](https://github.com/Daaaaxianer/llm-paper-chat/releases/latest) · [功能截图](#功能截图) · [反馈问题](https://github.com/Daaaaxianer/llm-paper-chat/issues)
 
@@ -19,7 +19,7 @@
 
 ### AI 侧边栏
 
-选中论文后，在右侧边栏提问、生成总结或发起 PDF 翻译。
+在 Zotero 11 中，每个文库标签页都有侧边栏入口。切换到 PDF 阅读器后，侧边栏会跟随当前论文。向上滚动查看前文时，新生成的回答不会打断阅读。
 
 ![Zotero 文献列表和 LLM Paper Chat 右侧边栏，显示论文总结、原位翻译、历史和提问入口](docs/screenshots/ai-sidebar.png)
 
@@ -37,8 +37,8 @@
 
 ## 安装与配置
 
-1. 从发行页下载 `.xpi` 文件，在 Zotero 10 的 **工具 → 插件 → 齿轮 → 从文件安装插件** 中打开。
-2. 点击文献列表工具栏上的 **LLM Paper Chat** 图标，打开右侧边窗。右击图标可直接选择 **新会话** 或 **设置**。
+1. 从发行页下载 `.xpi` 文件，在 Zotero 的 **工具 → 插件 → 齿轮 → 从文件安装插件** 中打开。
+2. 点击文献列表工具栏上的对话图标，或选择 **工具 → LLM Paper Chat** 打开侧边栏。右击图标可直接选择 **新会话** 或 **设置**。
 3. 在 **模型 API** 中选择服务、填入模型 ID 和 API 密钥，点击 **测试连接** 后保存。支持 OpenAI、Gemini、DeepSeek、Kimi、GLM、Claude 及自定义 OpenAI 兼容接口。
 
 自定义接口可填写 API 根地址或完整的 `/chat/completions` 地址。界面、源语言和目标语言均可在设置中切换。
